@@ -1,0 +1,42 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-7db2d9334b9f019314d2ce2c51b3cbac72283503",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/MiniDeFi.sol": "project/contracts/MiniDeFi.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/interfaces/ICLFeedRegistryAdapter.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.18;\r\n\r\n// IChainlinkAggregator defines the standard Chainlink aggregator interface.\r\ninterface IChainlinkAggregator {\r\n    function decimals() external view returns (uint8);\r\n    function description() external view returns (string memory);\r\n    function version() external view returns (uint256);\r\n    function getRoundData(uint80 _roundId)\r\n        external\r\n        view\r\n        returns (\r\n            uint80 roundId,\r\n            int256 answer,\r\n            uint256 startedAt,\r\n            uint256 updatedAt,\r\n            uint80 answeredInRound\r\n        );\r\n    function latestRoundData()\r\n        external\r\n        view\r\n        returns (\r\n            uint80 roundId,\r\n            int256 answer,\r\n            uint256 startedAt,\r\n            uint256 updatedAt,\r\n            uint80 answeredInRound\r\n        );\r\n}\r\n\r\n// ICLFeedRegistryAdapter extends the functionality of IChainlinkFeedRegistry.sol [13]\r\n// It allows querying Blocksense data feeds using base and quote asset addresses [14]\r\ninterface ICLFeedRegistryAdapter {\r\n    function decimals(address base, address quote) external view returns (uint8);\r\n    function description(address base, address quote) external view returns (string memory);\r\n    function getFeed(address base, address quote) external view returns (IChainlinkAggregator feed);\r\n    function getRoundData(address base, address quote, uint80 roundId)\r\n        external\r\n        view\r\n        returns (\r\n            uint80 roundId_,\r\n            int256 answer,\r\n            uint256 startedAt,\r\n            uint256 updatedAt,\r\n            uint80 answeredInRound\r\n        );\r\n    function latestAnswer(address base, address quote) external view returns (int256 answer);\r\n    function latestRound(address base, address quote) external view returns (uint256 roundId);\r\n    function latestRoundData(address base, address quote)\r\n        external\r\n        view\r\n        returns (\r\n            uint80 roundId,\r\n            int256 answer,\r\n            uint256 startedAt,\r\n            uint256 updatedAt,\r\n            uint80 answeredInRound\r\n        );\r\n}"
+      },
+      "project/contracts/MiniDeFi.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\n\r\npragma solidity ^0.8.28;\r\n\r\nimport \"./interfaces/ICLFeedRegistryAdapter.sol\";\r\n\r\ncontract MiniDeFi {\r\n\r\nICLFeedRegistryAdapter public immutable clFeedRegistryAdapter;\r\n\r\naddress public immutable ethBaseAddress;\r\n\r\naddress public immutable usdQuoteAddress;\r\n\r\naddress public owner; // Moved owner declaration here\r\n\r\nuint256 public constant PRICE_THRESHOLD = 450000000000; // Example: $4,500.00 (with 8 decimals from the oracle)\r\n\r\n// Event to log deposit attempts and outcomes\r\n\r\nevent DepositAttempt(address indexed depositor, uint256 amount, int256 ethUsdPrice, bool allowed);\r\n\r\nevent TokensDeposited(address indexed depositor, uint256 amount);\r\n\r\nconstructor(\r\n    address _clFeedRegistryAdapter,\r\n    address _ethBaseAddress,\r\n    address _usdQuoteAddress\r\n) {\r\n    require(_clFeedRegistryAdapter != address(0), \"Invalid CLFeedRegistryAdapter address\");\r\n    require(_ethBaseAddress != address(0), \"Invalid ETH base address\");\r\n    require(_usdQuoteAddress != address(0), \"Invalid USD quote address\");\r\n\r\n    owner = msg.sender; // Initialize owner\r\n    clFeedRegistryAdapter = ICLFeedRegistryAdapter(_clFeedRegistryAdapter);\r\n    ethBaseAddress = _ethBaseAddress;\r\n    usdQuoteAddress = _usdQuoteAddress;\r\n}\r\n\r\n// Function to get the latest ETH/USD price from Blocksense oracle\r\n\r\nfunction getLatestEthUsdPrice() public view returns (int256) {\r\n    // The Blocksense CLFeedRegistryAdapter uses latestAnswer(base, quote) for the latest price\r\n    // ETH/USD feed has 8 decimals\r\n    return clFeedRegistryAdapter.latestAnswer(ethBaseAddress, usdQuoteAddress);\r\n}\r\n\r\n// Function to allow users to deposit test tokens (ETH in this case)\r\n// The deposit is conditional on the ETH/USD price being below a certain threshold.\r\n\r\nfunction deposit() public payable {\r\n    require(msg.value > 0, \"Deposit amount must be greater than zero\");\r\n\r\n    int256 currentEthUsdPrice = getLatestEthUsdPrice();\r\n\r\n    // Check the price condition: deposit allowed if ETH price is below PRICE_THRESHOLD\r\n    bool depositAllowed = currentEthUsdPrice < int256(PRICE_THRESHOLD);\r\n\r\n    emit DepositAttempt(msg.sender, msg.value, currentEthUsdPrice, depositAllowed);\r\n\r\n    require(depositAllowed, \"Deposit blocked: ETH price is above threshold\");\r\n\r\n    // Simple deposit: funds are held in the contract.\r\n    // In a real DeFi app, these tokens would be used for other functionalities (e.g., lending, swapping).\r\n\r\n    emit TokensDeposited(msg.sender, msg.value);\r\n}\r\n\r\n// Function to retrieve the contract's ETH balance (for demonstration/withdrawal logic)\r\n\r\nfunction getContractBalance() public view returns (uint256) {\r\n    return address(this).balance;\r\n}\r\n\r\n// A simple withdrawal function for the contract owner (for demonstration purposes)\r\n// In a real DeFi app, withdrawal logic would be more complex and tied to user deposits.\r\n\r\nmodifier onlyOwner() {\r\n    require(msg.sender == owner, \"Only owner can call this function\");\r\n    _;\r\n}\r\n\r\nfunction withdraw(uint256 amount) public onlyOwner {\r\n    require(address(this).balance >= amount, \"Insufficient contract balance\");\r\n    payable(owner).transfer(amount);\r\n}\r\n\r\n}"
+      }
+    }
+  }
+}
