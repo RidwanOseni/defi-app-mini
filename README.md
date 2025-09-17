@@ -616,7 +616,7 @@ Before you begin, ensure you have the following installed:
 
 1.  **Clone the Repository**:
     ```bash
-    git clone https://github.com/RidwanOseni/mini-defi-app-blocksense.git
+    git clone https://github.com/RidwanOseni/defi-app-mini.git
     cd mini-defi-app-blocksense
     ```
     Replace `YOUR_GITHUB_USERNAME` with your GitHub username.
